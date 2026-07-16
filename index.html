@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=yes">
+    <title>Evaluación de la Gestión Administrativa · Seminario</title>
+    <style>
+        /* ===== RESET Y BASE ===== */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: #f0f2f5;
+            font-family: 'Segoe UI', Roboto, system-ui, sans-serif;
+            padding: 16px 16px 40px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            background-image: linear-gradient(145deg, #e9edf2 0%, #d9dfe8 100%);
+        }
+
+        /* ===== PANTALLA DE BLOQUEO ===== */
+        #pin-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.55);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+            transition: opacity 0.4s ease, visibility 0.4s ease;
+        }
+        #pin-overlay.hidden {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+        .pin-box {
+            background: #ffffff;
+            border-radius: 48px;
+            padding: 36px 30px;
+            max-width: 380px;
+            width: 90%;
+            text-align: center;
+            box-shadow: 0 30px 70px rgba(0,0,0,0.3);
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+        .pin-box .lock-icon { font-size: 52px; margin-bottom: 6px; }
+        .pin-box h2 {
+            font-size: 24px;
+            color: #1a2634;
+            font-weight: 700;
+            letter-spacing: -0.5px;
+        }
+        .pin-box p {
+            font-size: 14px;
+            color: #4a5a6e;
+            margin-bottom: 20px;
+        }
+        .pin-box input {
+            width: 100%;
+            padding: 14px 18px;
+            font-size: 22px;
+            text-align: center;
+            border: 2px solid #ccd7e4;
+            border-radius: 60px;
+            outline: none;
+            transition: border 0.2s;
+            letter-spacing: 6px;
+            font-weight: 600;
+            background: #f8faff;
+        }
+        .pin-box input:focus { border-color: #2a6f97; }
+        .pin-box .error-msg {
+            color: #c0392b;
+            font-size: 13px;
+            min-height: 22px;
+            margin-top: 8px;
+        }
+        .pin-box button {
+            margin-top: 16px;
+            width: 100%;
+            padding: 14px;
+            background: #1e3b5c;
+            color: #fff;
+            border: none;
+            border-radius: 60px;
+            font-size: 18px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.2s, transform 0.1s;
+        }
+        .pin-box button:hover { background: #15405e; }
+        .pin-box button:active { transform: scale(0.97); }
+
+        /* ===== CONTENIDO PRINCIPAL ===== */
+        #content-wrapper {
+            width: 100%;
+            max-width: 800px;
+            display: flex;
+            flex-direction: column;
+            gap: 28px;
+            transition: filter 0.4s ease;
+            filter: blur(0px);
+        }
+        #content-wrapper.blurred {
+            filter: blur(10px);
+            pointer-events: none;
+            user-select: none;
+        }
+
+        /* ===== BADGE DE MODO ===== */
+        .mode-badge {
+            display: none;
+            background: #1e3b5c;
+            color: #fff;
+            font-size: 13px;
+            font-weight: 700;
+            padding: 6px 24px;
+            border-radius: 40px;
+            letter-spacing: 0.8px;
+            margin: 0 auto 4px;
+            width: fit-content;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+        }
+        .expositor-mode .mode-badge { display: block; }
+
+        /* ===== TARJETAS ===== */
+        .card {
+            background: #ffffff;
+            border-radius: 32px;
+            padding: 24px 22px 28px;
+            box-shadow: 0 12px 30px rgba(0,0,0,0.06), 0 2px 8px rgba(0,0,0,0.02);
+            border: 1px solid #eef2f7;
+            transition: all 0.15s ease;
+        }
+        .card-tag {
+            display: inline-block;
+            background: #e6edf6;
+            color: #1f3a57;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            padding: 4px 16px;
+            border-radius: 40px;
+            margin-bottom: 12px;
+            text-transform: uppercase;
+        }
+        .card-tag.indicador { background: #d4e0f0; color: #1b3b5c; }
+        .card-tag.auditoria { background: #dce8e6; color: #1f4a4a; }
+        .card-tag.desempeno { background: #e3dce8; color: #3d2e5c; }
+        .card-tag.cierre { background: #d9d0c0; color: #4f3f2a; }
+
+        h2 {
+            font-size: 22px;
+            font-weight: 700;
+            color: #1a2634;
+            letter-spacing: -0.3px;
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .sub {
+            font-size: 15px;
+            color: #4a5a6e;
+            font-weight: 400;
+            line-height: 1.5;
+            margin-bottom: 14px;
+        }
+
+        /* ===== NODOS / BLOQUES ===== */
+        .node {
+            background: #f7f9fc;
+            border-radius: 20px;
+            padding: 16px 18px;
+            border-left: 5px solid #5b7b9a;
+            margin-bottom: 12px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.02);
+        }
+        .node strong {
+            display: block;
+            font-size: 16px;
+            color: #1d2c3f;
+            margin-bottom: 4px;
+            font-weight: 700;
+        }
+        .node p {
+            font-size: 14px;
+            color: #2f4055;
+            line-height: 1.6;
+            margin-top: 2px;
+        }
+        .highlight-box {
+            background: #f0f5fc;
+            border-radius: 24px;
+            padding: 18px 20px;
+            margin: 10px 0 6px;
+            border-left: 4px solid #2a6f97;
+        }
+        .highlight-box .big {
+            font-size: 24px;
+            font-weight: 700;
+            color: #0f283c;
+        }
+        .highlight-box .def {
+            font-size: 15px;
+            color: #1f3a57;
+            line-height: 1.5;
+            margin-top: 4px;
+        }
+
+        /* ===== GRÁFICOS Y DIAGRAMAS ===== */
+        .graph-bar {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin: 6px 0;
+        }
+        .graph-bar .label {
+            width: 110px;
+            font-size: 13px;
+            font-weight: 600;
+            color: #1f3a57;
+        }
+        .graph-bar .bar {
+            flex: 1;
+            height: 20px;
+            border-radius: 40px;
+            background: #d9e2ec;
+            overflow: hidden;
+            position: relative;
+        }
+        .graph-bar .bar .fill {
+            height: 100%;
+            border-radius: 40px;
+            background: linear-gradient(90deg, #2a6f97, #4a8cb7);
+            transition: width 0.8s ease;
+            width: 0%;
+        }
+        .graph-bar .value {
+            width: 50px;
+            font-weight: 700;
+            font-size: 14px;
+            color: #0f283c;
+            text-align: right;
+        }
+
+        .cycle-diagram {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            gap: 12px 6px;
+            margin: 16px 0 8px;
+        }
+        .cycle-step {
+            background: #f0f5fc;
+            border-radius: 40px;
+            padding: 10px 20px;
+            font-weight: 600;
+            font-size: 14px;
+            color: #1f3a57;
+            border: 2px dashed #b0c8dd;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .cycle-arrow {
+            font-size: 24px;
+            color: #5b7b9a;
+        }
+
+        .two-col {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+            margin-top: 10px;
+        }
+        .col-item {
+            background: #f7f9fc;
+            border-radius: 20px;
+            padding: 16px 14px;
+            border: 1px solid #e2e9f2;
+        }
+        .col-item .num {
+            font-size: 32px;
+            font-weight: 700;
+            color: #2a6f97;
+            line-height: 1;
+        }
+        .col-item p {
+            font-size: 13px;
+            color: #2f4055;
+            margin-top: 4px;
+        }
+
+        .chip {
+            background: #e6edf6;
+            color: #1d2c3f;
+            padding: 4px 16px;
+            border-radius: 40px;
+            font-size: 12px;
+            font-weight: 500;
+            display: inline-block;
+            margin: 2px 4px 2px 0;
+        }
+        .chip.dark { background: #ccdbe9; }
+
+        .divider {
+            height: 2px;
+            background: linear-gradient(90deg, #d0dbe8, transparent);
+            margin: 18px 0 14px;
+        }
+
+        .quote-box {
+            background: #e9eff6;
+            border-radius: 24px;
+            padding: 16px 20px;
+            font-style: italic;
+            color: #1a2c40;
+            border-left: 6px solid #2a6f97;
+            margin: 8px 0;
+        }
+
+        /* ===== GUION EXPOSITOR ===== */
+        .expositor-script {
+            display: none;
+            background: #f3f7fc;
+            border-left: 6px solid #2a6f97;
+            border-radius: 20px;
+            padding: 16px 20px;
+            margin-top: 16px;
+            font-size: 14px;
+            color: #1d2c3f;
+            line-height: 1.7;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+            position: relative;
+        }
+        .expositor-script::before {
+            content: "🎤 Guión para el expositor: ";
+            font-weight: 700;
+            color: #1e3b5c;
+            display: block;
+            margin-bottom: 6px;
+        }
+        .expositor-mode .expositor-script { display: block; }
+
+        .play-script-btn {
+            background: #2a6f97;
+            color: #fff;
+            border: none;
+            border-radius: 40px;
+            padding: 6px 18px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin-top: 12px;
+            transition: background 0.2s;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .play-script-btn:hover { background: #1e5a7a; }
+        .play-script-btn:active { transform: scale(0.96); }
+
+        /* ===== RESPONSIVE ===== */
+        @media (max-width: 600px) {
+            .two-col { grid-template-columns: 1fr; }
+            .card { padding: 18px 16px 22px; }
+            .graph-bar .label { width: 80px; font-size: 12px; }
+            .cycle-step { font-size: 12px; padding: 6px 14px; }
+        }
+        .spacer { height: 6px; }
+
+        /* ===== FONDO DECORATIVO ===== */
+        .bg-pattern {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-image: 
+                radial-gradient(circle at 10% 20%, rgba(42,111,151,0.03) 0%, transparent 50%),
+                radial-gradient(circle at 90% 80%, rgba(42,111,151,0.04) 0%, transparent 50%);
+            pointer-events: none;
+            z-index: -1;
+        }
+
+        .theme-divider {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            margin: 8px 0 4px;
+        }
+        .theme-divider .line {
+            flex: 1;
+            height: 2px;
+            background: linear-gradient(90deg, #c0cedb, #e6edf6);
+        }
+        .theme-divider .label {
+            font-size: 17px;
+            font-weight: 700;
+            color: #1e3b5c;
+            letter-spacing: 1px;
+            white-space: nowrap;
+            background: #e9edf2;
+            padding: 0 14px;
+            border-radius: 40px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- FONDO DECORATIVO -->
+    <div class="bg-pattern"></div>
+
+    <!-- ===== PANTALLA DE BLOQUEO ===== -->
+    <div id="pin-overlay">
+        <div class="pin-box">
+            <div class="lock-icon">🔐</div>
+            <h2>Acceso al seminario</h2>
+            <p>Introduce el PIN para visualizar el contenido</p>
+            <input type="password" id="pin-input" maxlength="6" placeholder="• • • •" inputmode="numeric" autocomplete="off">
+            <div class="error-msg" id="pin-error"></div>
+            <button id="pin-btn">Desbloquear</button>
+        </div>
+    </div>
+
+    <!-- ===== CONTENIDO PRINCIPAL ===== -->
+    <div id="content-wrapper" class="blurred">
+
+        <!-- Badge de modo expositor -->
+        <div class="mode-badge">🎤 MODO EXPOSITOR · Guiones visibles y audibles</div>
+
+        <!-- ========================================================= -->
+        <!-- TEMA GENERADOR: MÉTODOS Y TÉCNICAS DE EVALUACIÓN            -->
+        <!-- ========================================================= -->
+        <div class="theme-divider">
+            <span class="line"></span>
+            <span class="label">📊 INDICADORES DE GESTIÓN</span>
+            <span class="line"></span>
+        </div>
+
+        <!-- BLOQUE 1: INDICADORES -->
+        <div class="card" style="border-left: 5px solid #2a6f97;">
+            <span class="card-tag indicador">📈 EL "CÓMO MEDIMOS"</span>
+            <h2><span>📏</span> Definición y propósito</h2>
+            <div class="sub">Los indicadores son el termómetro de la institución: miden la salud de la gestión.</div>
+            <div class="highlight-box">
+                <div class="def"><strong>¿Qué es un indicador?</strong> Es una señal cuantitativa o cualitativa que nos permite evaluar el logro de objetivos. Un indicador sin propósito es solo ruido: medimos para decidir, no por inercia.</div>
+            </div>
+            <div class="node" style="border-left-color: #2a6f97;">
+                <strong>🎯 Propósito en el sistema educativo venezolano</strong>
+                <p>Detectar desviaciones antes de que se conviertan en riesgos operativos, fundamentar la toma de decisiones y evaluar la calidad de la enseñanza.</p>
+            </div>
+        </div>
+
+        <div class="card" style="border-left: 5px solid #2a6f97;">
+            <span class="card-tag indicador">📊 TIPOS DE INDICADORES</span>
+            <h2><span>📋</span> Clasificación práctica</h2>
+            <div class="two-col">
+                <div class="col-item">
+                    <div class="num">⚡</div>
+                    <p><strong>Eficiencia</strong><br>Relación recursos / resultados. Ej: alumnos por docente, uso del tiempo.</p>
+                </div>
+                <div class="col-item">
+                    <div class="num">✅</div>
+                    <p><strong>Eficacia</strong><br>Grado de cumplimiento de objetivos. Ej: porcentaje de aprobados.</p>
+                </div>
+                <div class="col-item">
+                    <div class="num">⭐</div>
+                    <p><strong>Calidad</strong><br>Estándares de excelencia. Ej: formación docente, clima escolar.</p>
+                </div>
+                <div class="col-item">
+                    <div class="num">🌍</div>
+                    <p><strong>Cobertura</strong><br>Acceso y permanencia. Ej: tasa de matrícula, deserción interanual.</p>
+                </div>
+            </div>
+            <div style="margin-top:12px; background:#eef4f9; border-radius:30px; padding:8px 16px; font-size:13px; color:#1f3a57;">
+                <strong>📌 Ejemplo venezolano:</strong> La tasa de deserción en el estado Zulia pasó del 5% al 15% en un año, activando una alarma sobre transporte y alimentación.
+            </div>
+        </div>
+
+        <div class="card" style="border-left: 5px solid #2a6f97;">
+            <span class="card-tag indicador">📐 DISEÑO DE INDICADORES</span>
+            <h2><span>🛠️</span> Paso a paso</h2>
+            <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 6px;">
+                <div style="background:#f7f9fc; border-radius:20px; padding:12px 16px; border-left:4px solid #2a6f97;">
+                    <strong>1. Definir el objetivo</strong>
+                    <p style="font-size:14px; color:#2f4055;">Alineado con la misión y visión institucional.</p>
+                </div>
+                <div style="background:#f7f9fc; border-radius:20px; padding:12px 16px; border-left:4px solid #2a6f97;">
+                    <strong>2. Identificar variables clave</strong>
+                    <p style="font-size:14px; color:#2f4055;">¿Qué factores influyen en el objetivo?</p>
+                </div>
+                <div style="background:#f7f9fc; border-radius:20px; padding:12px 16px; border-left:4px solid #2a6f97;">
+                    <strong>3. Establecer fórmula y fuentes de datos</strong>
+                    <p style="font-size:14px; color:#2f4055;">¿Cómo se calcula? ¿De dónde se obtiene la información?</p>
+                </div>
+                <div style="background:#f7f9fc; border-radius:20px; padding:12px 16px; border-left:4px solid #2a6f97;">
+                    <strong>4. Periodicidad y metas</strong>
+                    <p style="font-size:14px; color:#2f4055;">¿Cada cuánto medir? ¿Cuál es el estándar esperado?</p>
+                </div>
+                <div style="background:#f7f9fc; border-radius:20px; padding:12px 16px; border-left:4px solid #2a6f97;">
+                    <strong>5. Validación</strong>
+                    <p style="font-size:14px; color:#2f4055;">¿El indicador es pertinente y confiable?</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="card" style="border-left: 5px solid #2a6f97; background:#f7faff;">
+            <span class="card-tag indicador">📊 GRÁFICO DE INDICADORES (ejemplo)</span>
+            <h2><span>📈</span> Deserción escolar en Venezuela</h2>
+            <div class="sub">Datos simulados para visualizar la tendencia.</div>
+            <div class="graph-bar">
+                <span class="label">2021</span>
+                <div class="bar"><div class="fill" style="width:8%;"></div></div>
+                <span class="value">8%</span>
+            </div>
+            <div class="graph-bar">
+                <span class="label">2022</span>
+                <div class="bar"><div class="fill" style="width:12%;"></div></div>
+                <span class="value">12%</span>
+            </div>
+            <div class="graph-bar">
+                <span class="label">2023</span>
+                <div class="bar"><div class="fill" style="width:18%;"></div></div>
+                <span class="value">18%</span>
+            </div>
+            <div class="graph-bar">
+                <span class="label">2024</span>
+                <div class="bar"><div class="fill" style="width:22%;"></div></div>
+                <span class="value">22%</span>
+            </div>
+            <div style="margin-top:10px; background:#e2ebf4; border-radius:30px; padding:6px 16px; font-size:13px;">
+                ⚠️ Alerta: la deserción aumenta, se requiere intervención inmediata.
+            </div>
+        </div>
+
+        <!-- ========================================================= -->
+        <!-- BLOQUE 2: AUDITORÍAS ADMINISTRATIVAS                        -->
+        <!-- ========================================================= -->
+        <div class="theme-divider">
+            <span class="line"></span>
+            <span class="label">🔍 AUDITORÍAS ADMINISTRATIVAS</span>
+            <span class="line"></span>
+        </div>
+
+        <div class="card" style="border-left: 5px solid #3d7a7a;">
+            <span class="card-tag auditoria">🔎 EL "CÓMO VERIFICAMOS"</span>
+            <h2><span>🩺</span> Definición y naturaleza</h2>
+            <div class="sub">La auditoría es el chequeo médico de la institución: preventivo, no punitivo.</div>
+            <div class="highlight-box" style="background:#eaf3f2; border-left-color:#3d7a7a;">
+                <div class="def"><strong>¿Qué es una auditoría administrativa?</strong> Examen crítico, sistemático y profesional de las actividades administrativas para verificar el cumplimiento de políticas y procedimientos. No busca castigar, sino mejorar procesos.</div>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;">
+                <span class="chip dark">📋 Planificación</span>
+                <span class="chip dark">🔬 Ejecución</span>
+                <span class="chip dark">📄 Informe</span>
+                <span class="chip dark">🔄 Mejora continua</span>
+            </div>
+        </div>
+
+        <div class="card" style="border-left: 5px solid #3d7a7a;">
+            <span class="card-tag auditoria">📌 TIPOS DE AUDITORÍA</span>
+            <h2><span>📂</span> Aplicación en el sector educativo</h2>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:6px;">
+                <div style="background:#f4f8f7; border-radius:18px; padding:14px 16px; border-left:4px solid #3d7a7a;">
+                    <strong>📊 Gestión</strong>
+                    <p style="font-size:13px; color:#1f4a4a;">Evalúa eficiencia y eficacia de procesos directivos.</p>
+                </div>
+                <div style="background:#f4f8f7; border-radius:18px; padding:14px 16px; border-left:4px solid #3d7a7a;">
+                    <strong>📜 Cumplimiento</strong>
+                    <p style="font-size:13px; color:#1f4a4a;">Verifica acatamiento de normas y procedimientos legales.</p>
+                </div>
+                <div style="background:#f4f8f7; border-radius:18px; padding:14px 16px; border-left:4px solid #3d7a7a;">
+                    <strong>💰 Financiera</strong>
+                    <p style="font-size:13px; color:#1f4a4a;">Examina el manejo del presupuesto escolar y recursos públicos.</p>
+                </div>
+                <div style="background:#f4f8f7; border-radius:18px; padding:14px 16px; border-left:4px solid #3d7a7a;">
+                    <strong>🏅 Calidad</strong>
+                    <p style="font-size:13px; color:#1f4a4a;">Revisa estándares pedagógicos y administrativos.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="card" style="border-left: 5px solid #3d7a7a;">
+            <span class="card-tag auditoria">⚙️ PROCESO DE AUDITORÍA</span>
+            <h2><span>🔧</span> Planificación · Ejecución · Informe</h2>
+            <div style="display:flex; flex-direction:column; gap:12px; margin-top:8px;">
+                <div style="background:#f4f8f7; border-radius:20px; padding:14px 18px; border-left:4px solid #3d7a7a;">
+                    <strong>1. Planificación</strong>
+                    <p style="font-size:14px; color:#1f4a4a;">Definir alcance, objetivos, áreas críticas y equipo auditor.</p>
+                </div>
+                <div style="background:#f4f8f7; border-radius:20px; padding:14px 18px; border-left:4px solid #3d7a7a;">
+                    <strong>2. Ejecución</strong>
+                    <p style="font-size:14px; color:#1f4a4a;">Recolección de evidencias (documentos, entrevistas, observaciones), registro de hallazgos.</p>
+                </div>
+                <div style="background:#f4f8f7; border-radius:20px; padding:14px 18px; border-left:4px solid #3d7a7a;">
+                    <strong>3. Informe</strong>
+                    <p style="font-size:14px; color:#1f4a4a;">Elaboración de conclusiones y recomendaciones, seguimiento de acciones correctivas.</p>
+                </div>
+            </div>
+            <div style="margin-top:12px; background:#e0edea; border-radius:30px; padding:8px 16px; font-size:13px; color:#1a4242;">
+                <strong>🇻🇪 Ejemplo venezolano:</strong> La Contraloría General de la República audita el Programa de Alimentación Escolar (PAE) verificando entrega, calidad y desperdicio.
+            </div>
+        </div>
+
+        <!-- ========================================================= -->
+        <!-- BLOQUE 3: EVALUACIÓN DE DESEMPEÑO INSTITUCIONAL             -->
+        <!-- ========================================================= -->
+        <div class="theme-divider">
+            <span class="line"></span>
+            <span class="label">🏆 EVALUACIÓN DE DESEMPEÑO</span>
+            <span class="line"></span>
+        </div>
+
+        <div class="card" style="border-left: 5px solid #5a4a7a;">
+            <span class="card-tag desempeno">🎯 EL "QUÉ LOGRAMOS"</span>
+            <h2><span>📌</span> Definición y alcance</h2>
+            <div class="sub">Valoración del impacto de las gestiones sobre la misión y visión institucional.</div>
+            <div class="highlight-box" style="background:#f2edf7; border-left-color:#5a4a7a;">
+                <div class="def"><strong>¿Qué es la evaluación de desempeño?</strong> Es la foto final que integra indicadores y auditorías para emitir un juicio global sobre la salud institucional. Responde: ¿la gestión fue efectiva? ¿se mitigaron los riesgos?</div>
+            </div>
+            <div class="quote-box" style="border-left-color:#5a4a7a;">
+                “La evaluación y la autoevaluación institucional son procesos fundamentales para lograr la mejora y excelencia educativa en Venezuela.”
+            </div>
+        </div>
+
+        <div class="card" style="border-left: 5px solid #5a4a7a;">
+            <span class="card-tag desempeno">📐 DIMENSIONES</span>
+            <h2><span>🧩</span> Áreas de evaluación</h2>
+            <div class="two-col">
+                <div class="col-item" style="background:#f5f0f9;">
+                    <div class="num">📖</div>
+                    <p><strong>Pedagógica</strong><br>Procesos de enseñanza-aprendizaje.</p>
+                </div>
+                <div class="col-item" style="background:#f5f0f9;">
+                    <div class="num">📋</div>
+                    <p><strong>Administrativa</strong><br>Gestión de recursos y procesos.</p>
+                </div>
+                <div class="col-item" style="background:#f5f0f9;">
+                    <div class="num">🤝</div>
+                    <p><strong>Organizacional</strong><br>Clima y cultura institucional.</p>
+                </div>
+                <div class="col-item" style="background:#f5f0f9;">
+                    <div class="num">🌱</div>
+                    <p><strong>Impacto</strong><br>Cumplimiento de la misión y visión.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="card" style="border-left: 5px solid #5a4a7a;">
+            <span class="card-tag desempeno">🔄 INTEGRACIÓN Y CICLO DE MEJORA</span>
+            <h2><span>🔁</span> De los datos a la acción</h2>
+            <div style="display:flex; flex-direction:column; gap:10px; margin-top:6px;">
+                <div style="background:#f4f0f8; border-radius:20px; padding:14px 18px; border-left:4px solid #5a4a7a;">
+                    <strong>📊 Indicadores</strong>
+                    <p style="font-size:14px; color:#2f2a4a;">Proveen datos cuantitativos sobre el logro de objetivos.</p>
+                </div>
+                <div style="background:#f4f0f8; border-radius:20px; padding:14px 18px; border-left:4px solid #5a4a7a;">
+                    <strong>🔍 Auditorías</strong>
+                    <p style="font-size:14px; color:#2f2a4a;">Aportan hallazgos cualitativos y verificaciones de cumplimiento.</p>
+                </div>
+                <div style="background:#f4f0f8; border-radius:20px; padding:14px 18px; border-left:4px solid #5a4a7a;">
+                    <strong>🏆 Evaluación de desempeño</strong>
+                    <p style="font-size:14px; color:#2f2a4a;">Integra ambos insumos para emitir un juicio global y activar un plan de mejora.</p>
+                </div>
+            </div>
+            <div class="cycle-diagram">
+                <span class="cycle-step">📈 Indicadores</span>
+                <span class="cycle-arrow">→</span>
+                <span class="cycle-step">🔍 Auditorías</span>
+                <span class="cycle-arrow">→</span>
+                <span class="cycle-step">🏆 Evaluación</span>
+                <span class="cycle-arrow">→</span>
+                <span class="cycle-step">🔄 Mejora Continua</span>
+            </div>
+            <div style="margin-top:10px; background:#e8e2f0; border-radius:30px; padding:8px 16px; font-size:13px; color:#2f2a4a;">
+                <strong>🇻🇪 Ejemplo:</strong> En Lara, se midió deserción, se auditó el transporte, se concluyó que el problema era el pasaje y se gestionó un convenio. La deserción bajó un 15%.
+            </div>
+        </div>
+
+        <!-- ========================================================= -->
+        <!-- CIERRE Y CONCLUSIONES                                       -->
+        <!-- ========================================================= -->
+        <div class="theme-divider">
+            <span class="line"></span>
+            <span class="label">🎯 CIERRE</span>
+            <span class="line"></span>
+        </div>
+
+        <div class="card" style="border-left: 6px solid #8f7a5a; background:#f9f6f0;">
+            <span class="card-tag cierre">🔚 CONCLUSIÓN</span>
+            <h2><span>🌟</span> Evaluar para transformar</h2>
+            <div class="sub">La evaluación de la gestión administrativa no es un fin, sino un medio para la calidad educativa.</div>
+            <div style="background:#f2ede4; border-radius:24px; padding:18px 20px;">
+                <p style="font-size:15px; color:#2d241a; line-height:1.6;">
+                    <strong>“Si una institución no mide, no gestiona; y si no audita, no mejora.”</strong><br><br>
+                    En Venezuela, donde los recursos son limitados, evaluar bien no es un lujo, es una necesidad para que cada esfuerzo y cada bolívar se conviertan en aprendizaje real. 
+                    La invitación es a tomar esta guía como una herramienta de transformación, no como un requisito burocrático.
+                </p>
+            </div>
+            <div style="margin-top:14px; display:flex; flex-wrap:wrap; gap:8px; justify-content:center;">
+                <span class="chip" style="background:#dacfc0;">🧠 Pensamiento crítico</span>
+                <span class="chip" style="background:#dacfc0;">🤝 Compromiso social</span>
+                <span class="chip" style="background:#dacfc0;">🌱 Mejora continua</span>
+            </div>
+        </div>
+
+        <div style="text-align:center; font-size:11px; color:#7a8a9e; letter-spacing:0.3px; padding:6px 0 2px;">
+            ⬇️ Desplaza para explorar · Material para el seminario
+        </div>
+
+    </div> <!-- fin #content-wrapper -->
+
+    <script>
+        (function() {
+            const overlay = document.getElementById('pin-overlay');
+            const content = document.getElementById('content-wrapper');
+            const pinInput = document.getElementById('pin-input');
+            const pinBtn = document.getElementById('pin-btn');
+            const errorMsg = document.getElementById('pin-error');
+
+            const PUBLIC_PIN = '3006';
+            const EXPOSITOR_PIN = '2107';
+
+            // Generar guión a partir del contenido textual de cada tarjeta
+            function generateScript(card) {
+                const titleEl = card.querySelector('h2');
+                const subEl = card.querySelector('.sub');
+                let text = '';
+                if (titleEl) text += titleEl.textContent.trim() + '. ';
+                if (subEl) text += subEl.textContent.trim() + '. ';
+
+                const selectors = '.node p, .node strong, .highlight-box .def, .col-item p, .quote-box, .cycle-step';
+                const elements = card.querySelectorAll(selectors);
+                const texts = [];
+                elements.forEach(el => {
+                    const t = el.textContent.trim();
+                    if (t && t.length > 0) texts.push(t);
+                });
+                const chips = card.querySelectorAll('.chip');
+                chips.forEach(el => texts.push(el.textContent.trim()));
+
+                let fullText = text + texts.join('. ');
+                fullText = fullText.replace(/\s+/g, ' ').replace(/\.\./g, '.').trim();
+                return fullText;
+            }
+
+            function getSpanishVoice() {
+                const voices = window.speechSynthesis.getVoices();
+                for (let v of voices) {
+                    if (v.lang.startsWith('es')) return v;
+                }
+                return null;
+            }
+
+            function unlockPage(mode) {
+                overlay.classList.add('hidden');
+                content.classList.remove('blurred');
+                document.body.classList.remove('expositor-mode');
+                document.querySelectorAll('.expositor-script').forEach(el => el.remove());
+
+                if (mode === 'expositor') {
+                    document.body.classList.add('expositor-mode');
+                    const cards = document.querySelectorAll('.card');
+                    cards.forEach(card => {
+                        const scriptDiv = document.createElement('div');
+                        scriptDiv.className = 'expositor-script';
+                        const scriptText = generateScript(card);
+                        const textNode = document.createTextNode(scriptText);
+                        scriptDiv.appendChild(textNode);
+
+                        const playBtn = document.createElement('button');
+                        playBtn.className = 'play-script-btn';
+                        playBtn.innerHTML = '<span style="font-size:16px;">🔊</span> Escuchar guión';
+                        playBtn.addEventListener('click', function(e) {
+                            e.stopPropagation();
+                            if ('speechSynthesis' in window) {
+                                window.speechSynthesis.cancel();
+                                const utterance = new SpeechSynthesisUtterance(scriptText);
+                                utterance.lang = 'es-ES';
+                                const voice = getSpanishVoice();
+                                if (voice) utterance.voice = voice;
+                                utterance.rate = 0.9;
+                                window.speechSynthesis.speak(utterance);
+                            } else {
+                                alert('Tu navegador no soporta síntesis de voz.');
+                            }
+                        });
+                        scriptDiv.appendChild(playBtn);
+                        card.appendChild(scriptDiv);
+                    });
+                }
+            }
+
+            function checkPin() {
+                const entered = pinInput.value.trim();
+                if (entered === PUBLIC_PIN) {
+                    unlockPage('public');
+                    errorMsg.textContent = '';
+                    pinInput.value = '';
+                } else if (entered === EXPOSITOR_PIN) {
+                    unlockPage('expositor');
+                    errorMsg.textContent = '';
+                    pinInput.value = '';
+                } else {
+                    errorMsg.textContent = '❌ PIN incorrecto. Intenta de nuevo.';
+                    pinInput.value = '';
+                    pinInput.focus();
+                    overlay.classList.remove('hidden');
+                    content.classList.add('blurred');
+                    document.body.classList.remove('expositor-mode');
+                    document.querySelectorAll('.expositor-script').forEach(el => el.remove());
+                }
+            }
+
+            pinBtn.addEventListener('click', checkPin);
+            pinInput.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    checkPin();
+                }
+            });
+
+            window.addEventListener('load', function() {
+                pinInput.focus();
+                overlay.classList.remove('hidden');
+                content.classList.add('blurred');
+                if ('speechSynthesis' in window) {
+                    window.speechSynthesis.getVoices();
+                }
+            });
+
+            content.addEventListener('click', function(e) {
+                if (content.classList.contains('blurred')) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    pinInput.focus();
+                }
+            });
+        })();
+    </script>
+</body>
+</html>
